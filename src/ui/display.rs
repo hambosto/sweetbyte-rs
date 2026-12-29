@@ -15,8 +15,7 @@ pub(crate) fn list_files(entries: &[FileItem]) -> Result<()> {
 
     for (index, entry) in entries.iter().enumerate() {
         let file_size = humansize::format_size(entry.size(), humansize::DECIMAL);
-        let file_status = if entry.is_encrypted() { "[E] encrypted" } else { "[D] unencrypted" };
-        let status_color = if entry.is_encrypted() { Color::Cyan } else { Color::Green };
+        let (file_status, status_color) = if entry.is_encrypted() { ("[E] encrypted", Color::Cyan) } else { ("[D] unencrypted", Color::Green) };
 
         table.add_row([Cell::new(index.saturating_add(1)).fg(Color::Green), Cell::new(entry.name()).fg(Color::Green), Cell::new(file_size).fg(Color::Green), Cell::new(file_status).fg(status_color)]);
     }

@@ -4,95 +4,73 @@ use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
 
+use crate::config::PASSWORD_LEN;
 use crate::core::{FileItem, Operation, Secret};
 
-pub(crate) struct Prompt {
-    password_len: usize,
-    default_overwrite: bool,
-    default_delete: bool,
-    filter_mode: bool,
-}
+pub(crate) fn read_password(operation: Operation) -> Result<Secret> {
+    let (prompt, confirmation_prompt) = match operation {
+        Operation::Encryption => ("Enter encryption password", Some("Confirm password")),
+        Operation::Decryption => ("Enter decryption password", None),
+    };
 
-impl Prompt {
-    pub(crate) fn new(password_len: usize, filter_mode: bool) -> Self {
-        Self { password_len, default_overwrite: false, default_delete: false, filter_mode }
-    }
+    loop {
+        let validate = |password: &String| (password.len() >= PASSWORD_LEN).then_some(()).ok_or("password too short");
+        let mut password = cliclack::password(prompt).validate_interactively(validate).interact().context("failed to read password")?;
 
-    pub(crate) fn read_password(&self, operation: Operation) -> Result<Secret> {
-        let minimum = self.password_len;
-        let validate = move |s: &String| (s.len() >= minimum).then_some(()).ok_or("password too short");
-
-        let (prompt, confirm_prompt) = match operation {
-            Operation::Encryption => ("Enter encryption password", Some("Confirm password")),
-            Operation::Decryption => ("Enter decryption password", None),
-        };
-
-        loop {
-            let mut password = cliclack::password(prompt).validate(validate).interact().context("failed to read password")?;
-
-            if let Some(confirmation) = confirm_prompt {
-                let mut confirmation_password = cliclack::password(confirmation).validate(validate).interact().context("failed to read confirm password")?;
-
-                if confirmation_password != password {
+        if let Some(label) = confirmation_prompt {
+            let mut confirmation = match cliclack::password(label).validate_interactively(validate).interact().context("failed to read confirm password") {
+                Ok(confirmation) => confirmation,
+                Err(error) => {
                     password.zeroize();
-                    confirmation_password.zeroize();
-
-                    cliclack::log::error("Password mismatch").context("failed to display error")?;
-                    continue;
+                    return Err(error);
                 }
+            };
 
-                confirmation_password.zeroize();
+            if confirmation != password {
+                password.zeroize();
+                confirmation.zeroize();
+                cliclack::log::error("Password mismatch").context("failed to display error")?;
+                continue;
             }
 
-            let secret = Secret::from(Sha256::digest(password.as_bytes()).to_vec());
-            password.zeroize();
-
-            break Ok(secret);
-        }
-    }
-
-    pub(crate) fn select_operation(&self) -> Result<Operation> {
-        let mut select = cliclack::select("Select operation");
-        for op in Operation::all() {
-            select = select.item(op, op, "");
+            confirmation.zeroize();
         }
 
-        if self.filter_mode {
-            select = select.filter_mode();
-        }
+        let secret = Secret::from(Sha256::digest(password.as_bytes()).to_vec());
+        password.zeroize();
+        return Ok(secret);
+    }
+}
 
-        select.interact().context("failed to select operation")
+pub(crate) fn select_operation() -> Result<Operation> {
+    let mut select = cliclack::select("Select operation");
+    for operation in Operation::all() {
+        select = select.item(operation, operation, "");
     }
 
-    pub(crate) fn select_file(&self, entries: &[FileItem]) -> Result<PathBuf> {
-        let mut select = cliclack::select("Select file");
-        for entry in entries {
-            select = select.item(entry.path().into(), entry.name(), humansize::format_size(entry.size(), humansize::DECIMAL));
-        }
+    select.filter_mode().interact().context("failed to select operation")
+}
 
-        if self.filter_mode {
-            select = select.filter_mode();
-        }
-
-        select.interact().context("failed to select file")
+pub(crate) fn select_file(entries: &[FileItem]) -> Result<PathBuf> {
+    let mut select = cliclack::select("Select file");
+    for entry in entries {
+        select = select.item(entry.path().into(), entry.name(), humansize::format_size(entry.size(), humansize::DECIMAL));
     }
 
-    pub(crate) fn confirm_overwrite(&self, file_name: &str) -> Result<bool> {
-        cliclack::confirm(format!("Output file {file_name} already exists. Overwrite?"))
-            .initial_value(self.default_overwrite)
-            .interact()
-            .context("failed to confirm overwrite")
-    }
+    select.filter_mode().max_rows(10).interact().context("failed to select file")
+}
 
-    pub(crate) fn confirm_deletion(&self, file_name: &str, operation: Operation) -> Result<bool> {
-        let action = match operation {
-            Operation::Encryption => "encrypted",
-            Operation::Decryption => "decrypted",
-        };
+pub(crate) fn confirm_overwrite(file_name: &str) -> Result<bool> {
+    cliclack::confirm(format!("Output file {file_name} already exists. Overwrite?"))
+        .interact()
+        .context("failed to confirm overwrite")
+}
 
-        cliclack::confirm(format!("Delete {action} file {file_name}?"))
-            .initial_value(self.default_delete)
-            .interact()
-            .context("failed to confirm deletion")
-    }
+pub(crate) fn confirm_deletion(file_name: &str, operation: Operation) -> Result<bool> {
+    let action = match operation {
+        Operation::Encryption => "encrypted",
+        Operation::Decryption => "decrypted",
+    };
+
+    cliclack::confirm(format!("Delete {action} file {file_name}?")).interact().context("failed to confirm deletion")
 }

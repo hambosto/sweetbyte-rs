@@ -10,22 +10,20 @@ mod ui;
 use anyhow::Result;
 use tokio::io::AsyncWriteExt;
 
-use crate::config::{ARGON2_SALT_LEN, PASSWORD_LEN};
+use crate::config::ARGON2_SALT_LEN;
 use crate::core::{Metadata, Operation, Secret};
 use crate::crypto::{Hash, Key};
 use crate::format::{Deserializer, Serializer};
 use crate::fs::{FileEntry, FileScanner};
 use crate::pipeline::Pipeline;
-use crate::ui::Prompt;
 
 #[tokio::main]
 async fn main() -> Result<()> {
     ui::clear_screen()?;
     ui::show_banner()?;
 
-    let prompt = Prompt::new(PASSWORD_LEN, true);
-    let (source, target, operation) = select_files(&prompt)?;
-    let secret = prompt.read_password(operation)?;
+    let (source, target, operation) = select_files()?;
+    let secret = ui::read_password(operation)?;
 
     let metadata = match operation {
         Operation::Encryption => encrypt_file(&source, &target, &secret).await?,
@@ -35,7 +33,7 @@ async fn main() -> Result<()> {
     ui::show_success(operation, &target.name())?;
     ui::show_header(metadata.name(), metadata.size(), metadata.hash())?;
 
-    if prompt.confirm_deletion(&source.name(), operation)? {
+    if ui::confirm_deletion(&source.name(), operation)? {
         source.delete().await?;
         ui::show_deletion(&source.name())?;
     }
@@ -43,8 +41,8 @@ async fn main() -> Result<()> {
     ui::show_exit()
 }
 
-fn select_files(prompt: &Prompt) -> Result<(FileEntry, FileEntry, Operation)> {
-    let operation = prompt.select_operation()?;
+fn select_files() -> Result<(FileEntry, FileEntry, Operation)> {
+    let operation = ui::select_operation()?;
     let items = FileScanner::new(".", operation).scan();
 
     if items.is_empty() {
@@ -53,11 +51,11 @@ fn select_files(prompt: &Prompt) -> Result<(FileEntry, FileEntry, Operation)> {
 
     ui::list_files(&items)?;
 
-    let selected = prompt.select_file(&items)?;
+    let selected = ui::select_file(&items)?;
     let source = FileEntry::new(selected);
     let target = FileEntry::new(source.output_path(operation));
 
-    if target.exists() && !prompt.confirm_overwrite(&target.name())? {
+    if target.exists() && !ui::confirm_overwrite(&target.name())? {
         anyhow::bail!("operation aborted");
     }
 
