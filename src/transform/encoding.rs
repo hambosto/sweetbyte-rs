@@ -1,9 +1,7 @@
 use anyhow::{Context, Result};
 use reed_solomon_simd::{ReedSolomonDecoder, ReedSolomonEncoder};
 
-const PREFIX_LEN: usize = 4;
-const CRC_LEN: usize = 4;
-const MIN_SHARD: usize = 2;
+use crate::config::{CRC_LEN, MIN_SHARD, PREFIX_LEN};
 
 pub(crate) struct Encoding {
     original_count: usize,
@@ -47,9 +45,8 @@ impl Encoding {
     }
 
     pub(crate) fn decode(&self, data: &[u8]) -> Result<Vec<u8>> {
-        let (prefix, body) = data.split_at_checked(PREFIX_LEN).context("encoded data too short")?;
-        let len_bytes: [u8; PREFIX_LEN] = prefix.try_into().context("invalid length prefix")?;
-        let original_size = u32::from_le_bytes(len_bytes) as usize;
+        let (prefix, body) = data.split_first_chunk::<PREFIX_LEN>().context("encoded data too short")?;
+        let original_size = u32::from_le_bytes(*prefix) as usize;
 
         let remainder = body.len().checked_rem(self.total_count).context("invalid shard count")?;
         if remainder != 0 {
@@ -66,8 +63,10 @@ impl Encoding {
         let mut recovery = Vec::with_capacity(self.recovery_count);
 
         for (index, chunk) in body.chunks_exact(shard_size).enumerate() {
-            let (crc, shard) = chunk.split_at(CRC_LEN);
-            if crc != crc32fast::hash(shard).to_le_bytes().as_slice() {
+            let Some((crc, shard)) = chunk.split_first_chunk::<CRC_LEN>() else {
+                continue;
+            };
+            if crc != &crc32fast::hash(shard).to_le_bytes() {
                 continue;
             }
 

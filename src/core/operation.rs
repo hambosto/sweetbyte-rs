@@ -1,7 +1,7 @@
-use strum::{Display, EnumIter, IntoEnumIterator, IntoStaticStr};
+use strum::{Display, EnumIter, IntoEnumIterator};
 
 #[non_exhaustive]
-#[derive(Display, Clone, Copy, Eq, PartialEq, EnumIter, IntoStaticStr)]
+#[derive(Display, Clone, Copy, Eq, PartialEq, EnumIter)]
 pub(crate) enum Operation {
     #[strum(to_string = "Encrypt")]
     Encryption,

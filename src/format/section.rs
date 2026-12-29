@@ -1,11 +1,9 @@
 use anyhow::{Context, Result};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
-use crate::config::MAX_SECTION_SIZE;
+use crate::config::{MAX_SECTION_SIZE, PREFIX_LEN};
 use crate::core::{DecodedSection, EncodedSection, Secret};
 use crate::transform::{Compression, Encoding};
-
-const PREFIX_LEN: usize = 4;
 
 pub(super) struct Section {
     compressor: Compression,
@@ -56,10 +54,10 @@ impl Section {
         let encoded_section: EncodedSection = postcard::from_bytes(&decompressed_section).context("failed to parse header")?;
 
         Ok(DecodedSection {
-            salt: Secret::from(self.encoder.decode(&encoded_section.salt).context("failed to decode header salt")?),
-            parameters: Secret::from(self.encoder.decode(&encoded_section.parameters).context("failed to decode header parameters")?),
-            metadata: Secret::from(self.encoder.decode(&encoded_section.metadata).context("failed to decode header metadata")?),
-            mac: Secret::from(self.encoder.decode(&encoded_section.mac).context("failed to decode header mac")?),
+            salt: Secret::from_bytes(self.encoder.decode(&encoded_section.salt).context("failed to decode header salt")?),
+            parameters: Secret::from_bytes(self.encoder.decode(&encoded_section.parameters).context("failed to decode header parameters")?),
+            metadata: Secret::from_bytes(self.encoder.decode(&encoded_section.metadata).context("failed to decode header metadata")?),
+            mac: Secret::from_bytes(self.encoder.decode(&encoded_section.mac).context("failed to decode header mac")?),
         })
     }
 }

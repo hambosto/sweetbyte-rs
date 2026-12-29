@@ -114,7 +114,7 @@ mod tests {
 
     fn secret(password: &[u8]) -> Secret {
         let key = sha2::Sha256::digest(password);
-        Secret::from(key.to_vec())
+        Secret::from_bytes(key.to_vec())
     }
 
     #[tokio::test]

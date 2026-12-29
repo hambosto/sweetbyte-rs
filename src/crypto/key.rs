@@ -17,7 +17,7 @@ impl Key {
     pub(crate) fn new(secret: &Secret) -> Result<Self> {
         let key = KeyBytes::try_new(secret.expose_secret().into()).context("invalid KDF input key")?;
 
-        Ok(Self { key: key.into() })
+        Ok(Self { key: Secret::from_bytes(key.into_inner()) })
     }
 
     pub(crate) fn derive_keys(&self, salt: &Secret) -> Result<KeyPair> {
@@ -30,16 +30,20 @@ impl Key {
             .context("failed to hash password")?;
         let hkdf = Hkdf::<Sha256>::new(Some(salt.expose_secret()), &stretched);
 
-        let mut primary_key = vec![u8::MIN; KEY_LEN];
+        let mut primary_key = Zeroizing::new(vec![u8::MIN; KEY_LEN]);
         hkdf.expand(&KDF_INFO[0], &mut primary_key).context("failed to derive AES key")?;
 
-        let mut secondary_key = vec![u8::MIN; KEY_LEN];
+        let mut secondary_key = Zeroizing::new(vec![u8::MIN; KEY_LEN]);
         hkdf.expand(&KDF_INFO[1], &mut secondary_key).context("failed to derive XChaCha key")?;
 
-        let mut signer_key = vec![u8::MIN; KEY_LEN];
+        let mut signer_key = Zeroizing::new(vec![u8::MIN; KEY_LEN]);
         hkdf.expand(&KDF_INFO[2], &mut signer_key).context("failed to derive auth key")?;
 
-        Ok(KeyPair { primary_key: Secret::from(primary_key), secondary_key: Secret::from(secondary_key), signer_key: Secret::from(signer_key) })
+        Ok(KeyPair {
+            primary_key: Secret::from_bytes(std::mem::take(&mut *primary_key)),
+            secondary_key: Secret::from_bytes(std::mem::take(&mut *secondary_key)),
+            signer_key: Secret::from_bytes(std::mem::take(&mut *signer_key)),
+        })
     }
 
     pub(crate) fn generate_salt(salt_len: usize) -> Result<Secret> {
@@ -47,6 +51,6 @@ impl Key {
 
         SysRng.try_fill_bytes(&mut salt).context("failed to generate salt")?;
 
-        Ok(Secret::from(salt))
+        Ok(Secret::from_bytes(salt))
     }
 }

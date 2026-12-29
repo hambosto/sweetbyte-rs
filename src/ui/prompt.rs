@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
-use zeroize::Zeroize;
+use zeroize::Zeroizing;
 
 use crate::config::PASSWORD_LEN;
 use crate::core::{FileItem, Operation, Secret};
@@ -15,30 +15,17 @@ pub(crate) fn read_password(operation: Operation) -> Result<Secret> {
 
     loop {
         let validate = |password: &String| (password.len() >= PASSWORD_LEN).then_some(()).ok_or("password too short");
-        let mut password = cliclack::password(prompt).validate_interactively(validate).interact().context("failed to read password")?;
+        let password = Zeroizing::new(cliclack::password(prompt).validate_interactively(validate).interact().context("failed to read password")?);
 
         if let Some(label) = confirmation_prompt {
-            let mut confirmation = match cliclack::password(label).validate_interactively(validate).interact().context("failed to read confirm password") {
-                Ok(confirmation) => confirmation,
-                Err(error) => {
-                    password.zeroize();
-                    return Err(error);
-                }
-            };
-
+            let confirmation = Zeroizing::new(cliclack::password(label).validate_interactively(validate).interact().context("failed to read confirm password")?);
             if confirmation != password {
-                password.zeroize();
-                confirmation.zeroize();
                 cliclack::log::error("Password mismatch").context("failed to display error")?;
                 continue;
             }
-
-            confirmation.zeroize();
         }
 
-        let secret = Secret::from(Sha256::digest(password.as_bytes()).to_vec());
-        password.zeroize();
-        return Ok(secret);
+        return Ok(Secret::from_bytes(Sha256::digest(password.as_bytes()).to_vec()));
     }
 }
 

@@ -22,7 +22,7 @@ impl Serializer {
         let encoded_parameters = postcard::to_allocvec(&self.parameters).context("failed to encode header parameters")?;
         let encoded_metadata = postcard::to_allocvec(&self.metadata).context("failed to encode header metadata")?;
         let signer = Signer::new(signer_key).context("failed to init auth signer")?;
-        let mac = signer.compute_parts(&[salt, &encoded_parameters, &encoded_metadata]).context("failed to sign header")?;
+        let mac = signer.sign_parts(&[salt, &encoded_parameters, &encoded_metadata]).context("failed to sign header")?;
         let section = Section::new(COMPRESSION_LEVEL, ORIGINAL_COUNT, RECOVERY_COUNT).context("failed to init header encoder")?;
 
         section.pack(salt, &encoded_parameters, &encoded_metadata, &mac).context("failed to construct header")
