@@ -1,8 +1,8 @@
 mod config;
 mod core;
 mod crypto;
-mod format;
 mod files;
+mod format;
 mod pipeline;
 mod transform;
 mod ui;
@@ -13,8 +13,8 @@ use tokio::io::AsyncWriteExt;
 use crate::config::ARGON2_SALT_LEN;
 use crate::core::{Metadata, Operation, Secret};
 use crate::crypto::{Key, verify_hash};
-use crate::format::{Deserializer, Serializer};
 use crate::files::{Files, Filter};
+use crate::format::{Deserializer, Serializer};
 use crate::pipeline::Pipeline;
 
 #[tokio::main]

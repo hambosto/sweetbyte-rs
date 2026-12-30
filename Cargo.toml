@@ -45,7 +45,6 @@ lto           = "fat"
 opt-level     = 3
 panic         = "abort"
 strip         = true
-trim-paths    = "object"
 
 [lints.clippy]
 string_slice                    = "warn"
