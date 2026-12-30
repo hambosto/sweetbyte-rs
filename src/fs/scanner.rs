@@ -36,7 +36,6 @@ impl FileScanner {
         });
 
         let mut entries = Vec::new();
-
         for entry in walker {
             let Ok(entry) = entry else {
                 continue;

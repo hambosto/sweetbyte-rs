@@ -12,7 +12,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::config::ARGON2_SALT_LEN;
 use crate::core::{Metadata, Operation, Secret};
-use crate::crypto::{Hash, Key};
+use crate::crypto::{Key, verify_hash};
 use crate::format::{Deserializer, Serializer};
 use crate::fs::{FileEntry, FileScanner};
 use crate::pipeline::Pipeline;
@@ -97,7 +97,7 @@ async fn decrypt_file(source: &FileEntry, target: &FileEntry, secret: &Secret) -
     let pipeline = Pipeline::new(&key_pair.primary_key, &key_pair.secondary_key, Operation::Decryption)?;
     pipeline.run(reader, writer, header.file_size()).await?;
 
-    if !Hash::new(target.path()).verify(header.file_hash())? {
+    if !verify_hash(target.path(), header.file_hash())? {
         anyhow::bail!("file hash mismatch");
     }
 
@@ -114,7 +114,7 @@ mod tests {
 
     fn secret(password: &[u8]) -> Secret {
         let key = sha2::Sha256::digest(password);
-        Secret::from_bytes(key.to_vec())
+        Secret::from(key.to_vec())
     }
 
     #[tokio::test]

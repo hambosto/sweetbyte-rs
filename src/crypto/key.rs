@@ -17,7 +17,7 @@ impl Key {
     pub(crate) fn new(secret: &Secret) -> Result<Self> {
         let key = KeyBytes::try_new(secret.expose_secret().into()).context("invalid KDF input key")?;
 
-        Ok(Self { key: Secret::from_bytes(key.into_inner()) })
+        Ok(Self { key: key.into() })
     }
 
     pub(crate) fn derive_keys(&self, salt: &Secret) -> Result<KeyPair> {
@@ -40,9 +40,9 @@ impl Key {
         hkdf.expand(&KDF_INFO[2], &mut signer_key).context("failed to derive auth key")?;
 
         Ok(KeyPair {
-            primary_key: Secret::from_bytes(std::mem::take(&mut *primary_key)),
-            secondary_key: Secret::from_bytes(std::mem::take(&mut *secondary_key)),
-            signer_key: Secret::from_bytes(std::mem::take(&mut *signer_key)),
+            primary_key: Secret::from(std::mem::take(&mut *primary_key)),
+            secondary_key: Secret::from(std::mem::take(&mut *secondary_key)),
+            signer_key: Secret::from(std::mem::take(&mut *signer_key)),
         })
     }
 
@@ -51,6 +51,6 @@ impl Key {
 
         SysRng.try_fill_bytes(&mut salt).context("failed to generate salt")?;
 
-        Ok(Secret::from_bytes(salt))
+        Ok(Secret::from(salt))
     }
 }

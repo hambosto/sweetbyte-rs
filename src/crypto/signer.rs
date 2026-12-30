@@ -3,7 +3,7 @@ use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
-use crate::config::{MAX_PARTS, MAX_PART_LEN, MAX_TOTAL_LEN};
+use crate::config::{MAX_PART_LEN, MAX_PARTS, MAX_TOTAL_LEN};
 use crate::core::{KeyBytes, Secret};
 
 pub(crate) struct Signer {
@@ -14,7 +14,7 @@ impl Signer {
     pub(crate) fn new(secret: &Secret) -> Result<Self> {
         let key = KeyBytes::try_new(secret.expose_secret().into()).context("invalid HMAC key")?;
 
-        Ok(Self { key: Secret::from_bytes(key.into_inner()) })
+        Ok(Self { key: key.into() })
     }
 
     pub(crate) fn sign_parts(&self, parts: &[&[u8]]) -> Result<Vec<u8>> {

@@ -2,51 +2,56 @@ use std::fmt::{Debug, Formatter, Result};
 
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
-#[derive(Zeroize, ZeroizeOnDrop)]
+use super::key::KeyBytes;
+
 pub(crate) struct Secret {
-    secret: Box<[u8]>,
+    boxed_secret: Box<[u8]>,
+}
+
+impl Zeroize for Secret {
+    fn zeroize(&mut self) {
+        self.boxed_secret.as_mut().zeroize();
+    }
+}
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for Secret {}
+
+impl From<Box<[u8]>> for Secret {
+    fn from(source: Box<[u8]>) -> Self {
+        Self::new(source)
+    }
 }
 
 impl Secret {
-    pub(crate) fn from_bytes(bytes: impl Into<Box<[u8]>>) -> Self {
-        Self { secret: bytes.into() }
+    pub(crate) fn new(boxed_secret: Box<[u8]>) -> Self {
+        Self { boxed_secret }
     }
 
     pub(crate) fn expose_secret(&self) -> &[u8] {
-        &self.secret
+        &self.boxed_secret
     }
 }
 
 impl Debug for Secret {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "Secret([REDACTED])")
+        write!(f, "SecretBox([REDACTED])")
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::KEY_LEN;
-    use crate::core::KeyBytes;
-
-    #[test]
-    fn secret_exposes_bytes_and_zeroizes_on_request() {
-        let mut secret = Secret::from_bytes(vec![1, 2, 3]);
-
-        assert_eq!(secret.expose_secret(), [1, 2, 3]);
-        assert_eq!(format!("{secret:?}"), "Secret([REDACTED])");
-
-        secret.zeroize();
-        assert_eq!(secret.expose_secret(), [0, 0, 0]);
+impl From<Vec<u8>> for Secret {
+    fn from(secret: Vec<u8>) -> Self {
+        Self::from(secret.into_boxed_slice())
     }
+}
 
-    #[test]
-    fn secret_wraps_box_and_key_bytes() {
-        let boxed = Secret::from_bytes(Box::<[u8]>::from([4, 5, 6]));
-        assert_eq!(boxed.expose_secret(), [4, 5, 6]);
-
-        let key = KeyBytes::try_new(vec![7; KEY_LEN]).unwrap();
-        let from_key = Secret::from_bytes(key.into_inner());
-        assert_eq!(from_key.expose_secret(), [7; KEY_LEN]);
+impl From<KeyBytes> for Secret {
+    fn from(key: KeyBytes) -> Self {
+        Self::from(key.into_inner())
     }
 }

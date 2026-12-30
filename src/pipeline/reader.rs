@@ -17,8 +17,14 @@ async fn read_fixed_chunks<R: AsyncRead + Unpin>(mut source: R, task_tx: Sender<
 
     for chunk_index in u64::MIN.. {
         let mut chunk_data = Vec::with_capacity(CHUNK_SIZE);
+        let mut limited = (&mut source).take(chunk_limit);
 
-        (&mut source).take(chunk_limit).read_to_end(&mut chunk_data).await.context("failed to read plain chunk")?;
+        while chunk_data.len() < CHUNK_SIZE {
+            let count = limited.read_buf(&mut chunk_data).await.context("failed to read plain chunk")?;
+            if count == 0 {
+                break;
+            }
+        }
 
         if chunk_data.is_empty() {
             break;

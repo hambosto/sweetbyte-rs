@@ -25,7 +25,7 @@ pub(crate) fn read_password(operation: Operation) -> Result<Secret> {
             }
         }
 
-        return Ok(Secret::from_bytes(Sha256::digest(password.as_bytes()).to_vec()));
+        return Ok(Secret::from(Sha256::digest(password).to_vec()));
     }
 }
 

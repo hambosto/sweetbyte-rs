@@ -1,8 +1,8 @@
 use std::marker::PhantomData;
 
-use aead::array::typenum::Unsigned;
 use aead::{Aead, AeadCore, Generate, KeyInit, Nonce};
 use anyhow::{Context, Result};
+use hybrid_array::typenum::Unsigned;
 use rand::rngs::SysRng;
 
 use crate::core::{KeyBytes, Secret};
@@ -19,7 +19,7 @@ where
     pub(crate) fn new(secret: &Secret) -> Result<Self> {
         let key = KeyBytes::try_new(secret.expose_secret().into()).context("invalid encryption key")?;
 
-        Ok(Self { key: Secret::from_bytes(key.into_inner()), _marker: PhantomData })
+        Ok(Self { key: key.into(), _marker: PhantomData })
     }
 
     pub(crate) fn encrypt(&self, plaintext: &[u8]) -> Result<Vec<u8>> {
