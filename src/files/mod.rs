@@ -1,5 +1,5 @@
 mod files;
-mod scanner;
+mod filter;
 
 pub(crate) use files::Files;
-pub(crate) use scanner::Filter;
+pub(crate) use filter::Filter;
