@@ -7,11 +7,11 @@ use crate::config::FILE_EXTENSION;
 use crate::core::{Metadata, Operation};
 use crate::crypto::compute_hash;
 
-pub(crate) struct FileEntry {
+pub(crate) struct Files {
     path: PathBuf,
 }
 
-impl FileEntry {
+impl Files {
     pub(crate) fn new(path: impl Into<PathBuf>) -> Self {
         Self { path: path.into() }
     }

@@ -2,7 +2,7 @@ mod config;
 mod core;
 mod crypto;
 mod format;
-mod fs;
+mod files;
 mod pipeline;
 mod transform;
 mod ui;
@@ -14,7 +14,7 @@ use crate::config::ARGON2_SALT_LEN;
 use crate::core::{Metadata, Operation, Secret};
 use crate::crypto::{Key, verify_hash};
 use crate::format::{Deserializer, Serializer};
-use crate::fs::{FileEntry, FileScanner};
+use crate::files::{Files, Filter};
 use crate::pipeline::Pipeline;
 
 #[tokio::main]
@@ -41,9 +41,9 @@ async fn main() -> Result<()> {
     ui::show_exit()
 }
 
-fn select_files() -> Result<(FileEntry, FileEntry, Operation)> {
+fn select_files() -> Result<(Files, Files, Operation)> {
     let operation = ui::select_operation()?;
-    let items = FileScanner::new(".", operation).scan();
+    let items = Filter::new(".", operation).scan();
 
     if items.is_empty() {
         anyhow::bail!("no files found");
@@ -52,8 +52,8 @@ fn select_files() -> Result<(FileEntry, FileEntry, Operation)> {
     ui::list_files(&items)?;
 
     let selected = ui::select_file(&items)?;
-    let source = FileEntry::new(selected);
-    let target = FileEntry::new(source.output_path(operation));
+    let source = Files::new(selected);
+    let target = Files::new(source.output_path(operation));
 
     if target.exists() && !ui::confirm_overwrite(&target.name())? {
         anyhow::bail!("operation aborted");
@@ -62,7 +62,7 @@ fn select_files() -> Result<(FileEntry, FileEntry, Operation)> {
     Ok((source, target, operation))
 }
 
-async fn encrypt_file(source: &FileEntry, target: &FileEntry, secret: &Secret) -> Result<Metadata> {
+async fn encrypt_file(source: &Files, target: &Files, secret: &Secret) -> Result<Metadata> {
     let metadata = source.metadata().await?;
     let salt = Key::generate_salt(ARGON2_SALT_LEN)?;
 
@@ -82,7 +82,7 @@ async fn encrypt_file(source: &FileEntry, target: &FileEntry, secret: &Secret) -
     Ok(metadata)
 }
 
-async fn decrypt_file(source: &FileEntry, target: &FileEntry, secret: &Secret) -> Result<Metadata> {
+async fn decrypt_file(source: &Files, target: &Files, secret: &Secret) -> Result<Metadata> {
     let mut reader = source.reader().await?;
     let header = Deserializer::from_reader(&mut reader).await?;
 
@@ -127,9 +127,9 @@ mod tests {
         fs::write(&source_path, b"test content").await.unwrap();
 
         let secret = secret(b"password");
-        let source = FileEntry::new(&source_path);
-        let encrypted = FileEntry::new(&encrypted_path);
-        let decrypted = FileEntry::new(&decrypted_path);
+        let source = Files::new(&source_path);
+        let encrypted = Files::new(&encrypted_path);
+        let decrypted = Files::new(&decrypted_path);
 
         // Act
         encrypt_file(&source, &encrypted, &secret).await.unwrap();
@@ -148,8 +148,8 @@ mod tests {
         fs::write(&source_path, b"sensitive data").await.unwrap();
 
         let secret = secret(b"pass123");
-        let source = FileEntry::new(&source_path);
-        let encrypted = FileEntry::new(&encrypted_path);
+        let source = Files::new(&source_path);
+        let encrypted = Files::new(&encrypted_path);
 
         // Act
         encrypt_file(&source, &encrypted, &secret).await.unwrap();
@@ -169,9 +169,9 @@ mod tests {
         let decrypted_path = dir.path().join("file_dec.txt");
         fs::write(&source_path, b"secret").await.unwrap();
 
-        let source = FileEntry::new(&source_path);
-        let encrypted = FileEntry::new(&encrypted_path);
-        let decrypted = FileEntry::new(&decrypted_path);
+        let source = Files::new(&source_path);
+        let encrypted = Files::new(&encrypted_path);
+        let decrypted = Files::new(&decrypted_path);
         encrypt_file(&source, &encrypted, &secret(b"correct")).await.unwrap();
 
         // Act
@@ -192,9 +192,9 @@ mod tests {
         fs::write(&source_path, vec![42u8; 4096].as_slice()).await.unwrap();
 
         let secret = secret(b"metadata-test");
-        let source = FileEntry::new(&source_path);
-        let encrypted = FileEntry::new(&encrypted_path);
-        let decrypted = FileEntry::new(&decrypted_path);
+        let source = Files::new(&source_path);
+        let encrypted = Files::new(&encrypted_path);
+        let decrypted = Files::new(&decrypted_path);
         let original_meta = source.metadata().await.unwrap();
 
         // Act
@@ -215,8 +215,8 @@ mod tests {
         let encrypted_path = dir.path().join("empty.txt.swx");
         fs::write(&source_path, b"").await.unwrap();
 
-        let source = FileEntry::new(&source_path);
-        let encrypted = FileEntry::new(&encrypted_path);
+        let source = Files::new(&source_path);
+        let encrypted = Files::new(&encrypted_path);
 
         // Act
         let result = encrypt_file(&source, &encrypted, &secret(b"pass")).await;
@@ -233,8 +233,8 @@ mod tests {
         let encrypted_path = dir.path().join("report.pdf.swx");
         fs::write(&source_path, b"pdf content").await.unwrap();
 
-        let source = FileEntry::new(&source_path);
-        let encrypted = FileEntry::new(&encrypted_path);
+        let source = Files::new(&source_path);
+        let encrypted = Files::new(&encrypted_path);
 
         // Act
         encrypt_file(&source, &encrypted, &secret(b"pass")).await.unwrap();
